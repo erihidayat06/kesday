@@ -529,6 +529,65 @@
             color: #fff
         }
 
+        .suggest {
+            border: 1.5px solid var(--line);
+            border-radius: 14px;
+            margin: -6px 0 14px;
+            overflow: hidden
+        }
+
+        .suggest button {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            width: 100%;
+            text-align: left;
+            border: 0;
+            background: #fff;
+            padding: 10px 12px;
+            cursor: pointer;
+            color: var(--ink)
+        }
+
+        .suggest button+button {
+            border-top: 1px solid var(--line)
+        }
+
+        .suggest button:active,
+        .suggest button:hover {
+            background: var(--bg)
+        }
+
+        .suggest .ic {
+            flex: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--bg);
+            display: grid;
+            place-items: center;
+            font-size: 14px
+        }
+
+        .suggest b {
+            display: block;
+            font-size: 14px;
+            font-weight: 600
+        }
+
+        .suggest small {
+            display: block;
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 1px
+        }
+
+        .suggest .note {
+            padding: 12px;
+            font-size: 13px;
+            color: var(--muted)
+        }
+
         .act-row {
             display: flex;
             gap: 8px
@@ -672,6 +731,7 @@
                                 placeholder="Mau ke mana?"></div>
                     </div>
                 </div>
+                <div id="suggest" class="suggest hidden" role="listbox"></div>
                 <p style="font-size:12px;color:var(--muted);margin:-6px 0 14px;line-height:1.5">Geser titik jemput atau
                     tujuan di peta untuk memindahkannya. Tarik garis rute untuk lewat jalan lain.</p>
             </div>
@@ -960,6 +1020,79 @@
                 updatePeek();
             });
             $('endLoc').addEventListener('input', updatePeek);
+            // ---------- Saran alamat saat mengetik (Photon, gratis tanpa API key) ----------
+            const picked = {
+                startLoc: null,
+                endLoc: null
+            }; // koordinat dari saran yang dipilih
+            const sugBox = $('suggest');
+            let sugTimer, sugCtrl;
+            const hideSug = () => {
+                sugBox.classList.add('hidden');
+                sugBox.innerHTML = '';
+            };
+
+            function showNote(t) {
+                sugBox.innerHTML = `<div class="note">${t}</div>`;
+                sugBox.classList.remove('hidden');
+            }
+            async function fetchSug(id, q) {
+                    sugCtrl?.abort();
+                    sugCtrl = new AbortController();
+                    const c = current || map.getCenter(); // utamakan tempat di sekitar driver / peta
+                    try {
+                        const r = await fetch(
+                            `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lat=${c.lat}&lon=${c.lng}&bbox=94.9,-11.1,141.1,6.1`, {
+                                signal: sugCtrl.signal
+                            });
+                        const feats = (await r.json()).features || [];
+                        if (document.activeElement !== $(id)) return;
+                        if (!feats.length) return showNote('Tidak ada saran. Coba kata lain atau tekan Cari rute.');
+                        sugBox.innerHTML = '';
+                        feats.forEach(f => {
+                            const p = f.properties,
+                                [lon, lat] = f.geometry.coordinates;
+                            const title = p.name || [p.street, p.housenumber].filter(Boolean).join(' ') || p
+                                .city || 'Tanpa nama';
+                            const sub = [p.name && p.street, p.district || p.locality, p.city, p.county, p
+                                    .state
+                                ].filter(Boolean)
+                                .filter((v, i, a) => a.indexOf(v) === i && v !== title).join(', ');
+                            const b = document.createElement('button');
+                            b.type = 'button';
+                            b.innerHTML = '<span class="ic">📍</span><span><b></b><small></small></span>';
+                            b.querySelector('b').textContent = title;
+                            b.querySelector('small').textContent = sub;
+                            b.addEventListener('pointerdown', e => {
+                                e.preventDefault();
+                                $(id).value = sub ? `${title}, ${sub.split(', ')[0]}` : title;
+                                picked[id] = L.latLng(lat, lon);
+                                if (id === 'startLoc') myLocPick = false;
+                                hideSug();
+                                updatePeek();
+                                if (id === 'startLoc') $('endLoc').focus();
+                            });
+                            sugBox.appendChild(b);
+                        });
+                        sugBox.classList.remove('hidden');
+                    } catch (e) {
+                        if (e.name !== 'AbortError') showNote('Saran tidak bisa dimuat. Periksa koneksi internet.');
+                    }
+                }
+                ['startLoc', 'endLoc'].forEach(id => {
+                    const el = $(id);
+                    el.setAttribute('autocomplete', 'off');
+                    el.addEventListener('input', () => {
+                        picked[id] = null;
+                        clearTimeout(sugTimer);
+                        const q = el.value.trim();
+                        if (q.length < 3) return hideSug();
+                        showNote('Mencari…');
+                        sugTimer = setTimeout(() => fetchSug(id, q), 350);
+                    });
+                    el.addEventListener('blur', () => setTimeout(hideSug, 150));
+                });
+
             async function getCoords(q) {
                 const r = await fetch(
                     `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=${encodeURIComponent(q)}`
@@ -975,7 +1108,8 @@
                 this.disabled = true;
                 setGmaps(null);
                 try {
-                    const [ca, cb] = await Promise.all([myLocPick ? current : getCoords(a), getCoords(b)]);
+                    const [ca, cb] = await Promise.all([myLocPick ? current : (picked.startLoc || getCoords(
+                        a)), picked.endLoc || getCoords(b)]);
                     if (!ca || !cb) return toast('Lokasi tidak ditemukan. Tulis nama yang lebih lengkap.');
                     trip.dropAt = null;
                     setEditable(true);
@@ -1008,6 +1142,7 @@
                 if (e.index !== 0 && e.index !== last) return; // titik lewat tidak punya kolom
                 const input = e.index === 0 ? $('startLoc') : $('endLoc');
                 if (e.index === 0) myLocPick = false;
+                picked[e.index === 0 ? 'startLoc' : 'endLoc'] = wps[e.index].latLng;
                 input.value = 'Mencari nama lokasi…';
                 updatePeek();
                 input.value = (await placeName(wps[e.index].latLng)) ||
