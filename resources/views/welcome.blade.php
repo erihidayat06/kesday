@@ -765,13 +765,13 @@
                 html: `<div style="width:22px;height:22px;border-radius:50%;background:#fff;border:6px solid ${c};box-shadow:0 2px 6px rgba(0,0,0,.3)"></div>`
             });
 
+            let fitNext = false; // zoom ke rute hanya sekali, saat rute baru dicari
             let editable = true; // rute hasil pencarian bisa digeser, rute GPS dikunci
             const control = L.Routing.control({
                 waypoints: [],
                 addWaypoints: true,
                 draggableWaypoints: true,
-                fitSelectedRoutes: true,
-                routeWhileDragging: false,
+                fitSelectedRoutes: false, // peta tidak ikut bergeser setiap titik diubah routeWhileDragging:false,
                 router: L.Routing.osrmv1({
                     serviceUrl: 'https://router.project-osrm.org/route/v1'
                 }),
@@ -980,6 +980,7 @@
                     trip.dropAt = null;
                     setEditable(true);
                     setSheet(true); // tutup panel supaya rute terlihat
+                    fitNext = true;
                     control.setWaypoints([ca, cb]);
                 } catch {
                     toast('Gagal mencari lokasi. Periksa koneksi internet.');
@@ -1052,6 +1053,7 @@
                 $('resetBtn').classList.remove('hidden');
                 setEditable(false);
                 setSheet(true);
+                fitNext = true;
                 control.setWaypoints([trip.pick, current]);
             };
             $('resetBtn').onclick = () => {
@@ -1094,6 +1096,14 @@
             }
 
             control.on('routesfound', e => {
+                if (fitNext) {
+                    fitNext = false;
+                    map.fitBounds(L.latLngBounds(e.routes[0].coordinates), {
+                        paddingTopLeft: (innerWidth >= 900 ? [440, 30] : [30, 80]),
+                        paddingBottomRight: [30, (innerWidth >= 900 ? 30 : $('sheet').offsetHeight +
+                            30)]
+                    });
+                }
                 setGmaps(!editable ? null : control.getWaypoints().filter(w => w.latLng));
                 const s = e.routes[0].summary;
                 let km = s.totalDistance / 1000,
