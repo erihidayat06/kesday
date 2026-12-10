@@ -529,6 +529,42 @@
             color: #fff
         }
 
+        .act-row {
+            display: flex;
+            gap: 8px
+        }
+
+        .act-row .btn {
+            flex: 1
+        }
+
+        .btn-maps {
+            flex: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            width: 76px;
+            border-radius: 16px;
+            border: 1.5px solid var(--line);
+            background: #fff;
+            color: var(--ink);
+            font-size: 11px;
+            font-weight: 700;
+            text-decoration: none
+        }
+
+        .btn-maps svg {
+            width: 22px;
+            height: 22px
+        }
+
+        .btn-maps.disabled {
+            opacity: .4;
+            pointer-events: none
+        }
+
         .btn-light {
             background: #fff;
             color: var(--ink);
@@ -678,7 +714,17 @@
 
         </div><!-- /.full -->
 
-        <div id="actSearch"><button id="searchBtn" class="btn btn-brand">Cari rute</button></div>
+        <div id="actSearch" class="act-row">
+            <button id="searchBtn" class="btn btn-brand">Cari rute</button>
+            <a id="gmapsBtn" class="btn-maps disabled" target="_blank" rel="noopener" aria-disabled="true"
+                title="Mulai navigasi di Google Maps">
+                <svg viewBox="0 0 24 24">
+                    <path fill="#EA4335" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" />
+                    <circle cx="12" cy="9" r="2.6" fill="#fff" />
+                </svg>
+                Navigasi
+            </a>
+        </div>
         <div id="actGps" class="hidden">
             <button id="pickBtn" class="btn btn-brand">Jemput di sini</button>
             <button id="dropBtn" class="btn btn-red hidden">Sampai di sini</button>
@@ -709,7 +755,8 @@
                 zoomControl: false
             }).setView([-6.89, 109.38], 10);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap'
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors'
             }).addTo(map);
             const pin = c => L.divIcon({
                 className: '',
@@ -916,7 +963,7 @@
             async function getCoords(q) {
                 const r = await fetch(
                     `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=${encodeURIComponent(q)}`
-                );
+                    );
                 const d = await r.json();
                 return d.length ? L.latLng(+d[0].lat, +d[0].lon) : null;
             }
@@ -926,6 +973,7 @@
                 if (!a || !b) return toast('Isi lokasi jemput dan tujuan dulu.');
                 this.textContent = 'Mencari rute…';
                 this.disabled = true;
+                setGmaps(null);
                 try {
                     const [ca, cb] = await Promise.all([myLocPick ? current : getCoords(a), getCoords(b)]);
                     if (!ca || !cb) return toast('Lokasi tidak ditemukan. Tulis nama yang lebih lengkap.');
@@ -945,7 +993,7 @@
                 try {
                     const r = await fetch(
                         `https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&lat=${ll.lat}&lon=${ll.lng}`
-                    );
+                        );
                     const d = await r.json();
                     return d.display_name ? d.display_name.split(',').slice(0, 3).join(',').trim() : null;
                 } catch {
@@ -1026,7 +1074,27 @@
             };
 
             // ---------- Hasil rute ----------
+            // tombol Navigasi: buka rute yang sama di Google Maps (titik lewat hasil geser ikut terbawa)
+            const gmaps = $('gmapsBtn');
+
+            function setGmaps(wps) {
+                if (!wps) {
+                    gmaps.classList.add('disabled');
+                    gmaps.removeAttribute('href');
+                    gmaps.setAttribute('aria-disabled', 'true');
+                    return;
+                }
+                const ll = w => `${w.latLng.lat.toFixed(6)},${w.latLng.lng.toFixed(6)}`;
+                const via = wps.slice(1, -1).slice(0, 9).map(ll).join('|');
+                gmaps.href = 'https://www.google.com/maps/dir/?api=1&travelmode=two-wheeler&dir_action=navigate' +
+                    `&origin=${ll(wps[0])}&destination=${ll(wps[wps.length - 1])}` + (via ?
+                        `&waypoints=${encodeURIComponent(via)}` : '');
+                gmaps.classList.remove('disabled');
+                gmaps.removeAttribute('aria-disabled');
+            }
+
             control.on('routesfound', e => {
+                setGmaps(!editable ? null : control.getWaypoints().filter(w => w.latLng));
                 const s = e.routes[0].summary;
                 let km = s.totalDistance / 1000,
                     menit = s.totalTime / 60;
