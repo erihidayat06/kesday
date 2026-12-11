@@ -588,6 +588,157 @@
             color: var(--muted)
         }
 
+        .head-btns {
+            display: flex;
+            gap: 6px;
+            align-items: center
+        }
+
+        .icon-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            border: 0;
+            background: var(--bg);
+            font-size: 17px;
+            cursor: pointer;
+            position: relative;
+            color: var(--ink)
+        }
+
+        .badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background: var(--red);
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            min-width: 17px;
+            height: 17px;
+            border-radius: 9px;
+            display: grid;
+            place-items: center;
+            padding: 0 4px
+        }
+
+        .history {
+            position: absolute;
+            inset: 0;
+            z-index: 40;
+            background: rgba(28, 36, 48, .45);
+            display: flex;
+            align-items: flex-end
+        }
+
+        .history-box {
+            background: #fff;
+            width: 100%;
+            max-height: 85%;
+            border-radius: 24px 24px 0 0;
+            display: flex;
+            flex-direction: column;
+            padding-bottom: env(safe-area-inset-bottom, 0px)
+        }
+
+        .history-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--line)
+        }
+
+        .history-list {
+            overflow-y: auto;
+            padding: 4px 18px 18px
+        }
+
+        .h-item {
+            border: 1.5px solid var(--line);
+            border-radius: 14px;
+            padding: 12px;
+            margin-top: 10px
+        }
+
+        .h-top {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 6px
+        }
+
+        .h-route {
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.6
+        }
+
+        .h-route div {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis
+        }
+
+        .h-foot {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 8px;
+            gap: 8px
+        }
+
+        .h-foot strong {
+            color: var(--brand);
+            font-size: 16px
+        }
+
+        .h-actions {
+            display: flex;
+            gap: 6px
+        }
+
+        .h-actions button {
+            border: 0;
+            background: var(--bg);
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            color: var(--ink)
+        }
+
+        .h-empty {
+            text-align: center;
+            color: var(--muted);
+            padding: 40px 0;
+            font-size: 14px
+        }
+
+        .link-btn {
+            border: 0;
+            background: none;
+            color: var(--red);
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer
+        }
+
+        @media(min-width:900px) {
+            .history {
+                align-items: center;
+                justify-content: center
+            }
+
+            .history-box {
+                width: 460px;
+                border-radius: 22px;
+                max-height: 80%
+            }
+        }
+
         .act-row {
             display: flex;
             gap: 8px
@@ -696,7 +847,12 @@
     <section class="sheet" id="sheet">
         <div class="sheet-head">
             <div><small id="modeLabel">Cari lokasi</small><b>Detail order</b></div>
-            <button id="sheetToggle" class="toggle-btn" aria-expanded="true">Sembunyikan ▾</button>
+            <div class="head-btns">
+                <button id="histBtn" class="icon-btn" aria-label="Riwayat order" title="Riwayat order">🕘<span
+                        id="histCount" class="badge hidden">0</span></button>
+                <button id="newBtn" class="icon-btn" aria-label="Order baru" title="Order baru">＋</button>
+                <button id="sheetToggle" class="toggle-btn" aria-expanded="true">Sembunyikan ▾</button>
+            </div>
         </div>
 
         <!-- Ringkasan saat panel ditutup -->
@@ -792,6 +948,18 @@
         </div>
     </section>
 
+    <!-- Riwayat order -->
+    <div id="history" class="history hidden">
+        <div class="history-box">
+            <div class="history-head">
+                <b style="font-size:17px">Riwayat order</b>
+                <div class="head-btns"><button id="histClear" class="link-btn">Hapus semua</button><button
+                        id="histClose" class="icon-btn" aria-label="Tutup">✕</button></div>
+            </div>
+            <div id="histList" class="history-list"></div>
+        </div>
+    </div>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
     <script>
@@ -878,6 +1046,7 @@
             new ResizeObserver(placeLocate).observe(sheet);
             addEventListener('resize', placeLocate);
 
+            let saveState = () => {}; // diisi di bagian Simpan & riwayat
             // isi ringkasan sesuai metode yang aktif
             function updatePeek() {
                 const gps = !$('modeGps').classList.contains('hidden');
@@ -889,6 +1058,7 @@
                 $('peekKm').textContent = lastKm ? lastKm.toFixed(1) + ' km' : '–';
                 const w = $('waktuText').textContent;
                 $('peekTime').textContent = w === '–' ? '–' : w + ' mnt';
+                saveState();
             }
 
             let toastT;
@@ -975,6 +1145,7 @@
                         if (!trip.last || (d > 5 && d < 200)) {
                             trip.gpsKm += d / 1000;
                             trip.last = current;
+                            saveState();
                         }
                     }
                 }, e => toast(e.code === 1 ? 'Izin lokasi ditolak. Aktifkan di pengaturan browser.' :
@@ -1013,7 +1184,9 @@
                 startWatch();
                 if (!current) return toast('Menunggu sinyal GPS…');
                 myLocPick = true;
+                picked.startLoc = current;
                 $('startLoc').value = 'Lokasi saya saat ini';
+                updatePeek();
             };
             $('startLoc').addEventListener('input', () => {
                 myLocPick = false;
@@ -1096,7 +1269,7 @@
             async function getCoords(q) {
                 const r = await fetch(
                     `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=${encodeURIComponent(q)}`
-                    );
+                );
                 const d = await r.json();
                 return d.length ? L.latLng(+d[0].lat, +d[0].lon) : null;
             }
@@ -1128,7 +1301,7 @@
                 try {
                     const r = await fetch(
                         `https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&lat=${ll.lat}&lon=${ll.lng}`
-                        );
+                    );
                     const d = await r.json();
                     return d.display_name ? d.display_name.split(',').slice(0, 3).join(',').trim() : null;
                 } catch {
@@ -1250,6 +1423,244 @@
                 setResult(km, menit);
             });
             control.on('routingerror', () => toast('Rute tidak ditemukan atau server sedang sibuk.'));
+
+            // ---------- Simpan & riwayat (tetap ada walau halaman di-refresh) ----------
+            const STATE_KEY = 'ojol_state',
+                HIST_KEY = 'ojol_history';
+            let restoring = false;
+            const load = (k, d) => {
+                try {
+                    return JSON.parse(localStorage.getItem(k)) ?? d;
+                } catch {
+                    return d;
+                }
+            };
+            const store = (k, v) => {
+                try {
+                    localStorage.setItem(k, JSON.stringify(v));
+                } catch {}
+            };
+            const toLL = a => a ? L.latLng(a[0], a[1]) : null;
+            const fromLL = ll => ll ? [ll.lat, ll.lng] : null;
+            const isGps = () => !$('modeGps').classList.contains('hidden');
+            const routeWps = () => control.getWaypoints().filter(w => w.latLng).map(w => fromLL(w.latLng));
+
+            saveState = () => {
+                if (restoring) return;
+                store(STATE_KEY, {
+                    mode: isGps() ? 'gps' : 'search',
+                    start: $('startLoc').value,
+                    end: $('endLoc').value,
+                    picked: {
+                        startLoc: fromLL(picked.startLoc),
+                        endLoc: fromLL(picked.endLoc)
+                    },
+                    wps: routeWps(),
+                    editable,
+                    trip: trip.pickAt ? {
+                        pick: fromLL(trip.pick),
+                        pickAt: +trip.pickAt,
+                        dropAt: trip.dropAt ? +trip.dropAt : null,
+                        last: fromLL(trip.last),
+                        gpsKm: trip.gpsKm
+                    } : null
+                });
+            };
+
+            function clearGps() {
+                if (trip.pickMarker) map.removeLayer(trip.pickMarker);
+                trip = {
+                    pick: null,
+                    pickAt: null,
+                    dropAt: null,
+                    last: null,
+                    gpsKm: 0
+                };
+                $('pickVal').textContent = 'Belum dijemput';
+                $('dropVal').textContent = 'Belum sampai';
+                $('pickVal').classList.add('wait');
+                $('dropVal').classList.add('wait');
+                $('resetBtn').classList.add('hidden');
+                $('dropBtn').classList.add('hidden');
+                $('pickBtn').classList.remove('hidden');
+            }
+
+            // Order baru: order lama yang sudah ada hasilnya masuk riwayat, lalu semua dikosongkan
+            function newOrder() {
+                if (trip.pickAt && !trip.dropAt) return toast(
+                    'Selesaikan perjalanan dulu dengan menekan "Sampai di sini".');
+                if (lastKm > 0) {
+                    const h = load(HIST_KEY, []);
+                    h.unshift({
+                        ts: Date.now(),
+                        mode: isGps() ? 'gps' : 'search',
+                        from: $('peekFrom').textContent,
+                        to: $('peekTo').textContent,
+                        km: lastKm,
+                        menit: +$('waktuText').textContent || 0,
+                        total: lastKm * num($('perKm')) + num($('extra')),
+                        wps: routeWps()
+                    });
+                    store(HIST_KEY, h.slice(0, 100));
+                    renderHistCount();
+                    toast('Order lama disimpan ke riwayat.');
+                }
+                clearGps();
+                control.setWaypoints([]);
+                setGmaps(null);
+                $('startLoc').value = '';
+                $('endLoc').value = '';
+                picked.startLoc = picked.endLoc = null;
+                myLocPick = false;
+                setEditable(true);
+                clearResult();
+                setSheet(false);
+            }
+            $('newBtn').onclick = newOrder;
+            $('resetBtn').onclick = newOrder;
+
+            function renderHistCount() {
+                const n = load(HIST_KEY, []).length;
+                $('histCount').textContent = n > 99 ? '99+' : n;
+                $('histCount').classList.toggle('hidden', !n);
+            }
+
+            function viewOrder(o) {
+                if (trip.pickAt && !trip.dropAt) return toast('Selesaikan perjalanan dulu.');
+                closeHist();
+                clearGps();
+                switchMode(false);
+                $('startLoc').value = o.mode === 'gps' ? 'Titik jemput (riwayat)' : o.from;
+                $('endLoc').value = o.mode === 'gps' ? 'Titik sampai (riwayat)' : o.to;
+                picked.startLoc = toLL(o.wps[0]);
+                picked.endLoc = toLL(o.wps[o.wps.length - 1]);
+                myLocPick = false;
+                setEditable(true);
+                fitNext = true;
+                setSheet(true);
+                control.setWaypoints(o.wps.map(toLL));
+            }
+
+            function renderHist() {
+                const h = load(HIST_KEY, []),
+                    list = $('histList');
+                list.innerHTML = '';
+                $('histClear').classList.toggle('hidden', !h.length);
+                if (!h.length) {
+                    list.innerHTML = '<div class="h-empty">Belum ada riwayat order.</div>';
+                    return;
+                }
+                h.forEach((o, i) => {
+                    const el = document.createElement('div');
+                    el.className = 'h-item';
+                    el.innerHTML =
+                        '<div class="h-top"><span></span><span></span></div><div class="h-route"><div></div><div></div></div>' +
+                        '<div class="h-foot"><div><strong></strong><small style="display:block;font-size:12px;color:var(--muted)"></small></div><div class="h-actions"></div></div>';
+                    const [d, m] = el.querySelectorAll('.h-top span');
+                    d.textContent = new Date(o.ts).toLocaleString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                    m.textContent = o.mode === 'gps' ? '🛵 Antar langsung' : '🔍 Cari lokasi';
+                    const [f, t] = el.querySelectorAll('.h-route div');
+                    f.textContent = '🟢 ' + o.from;
+                    t.textContent = '🔴 ' + o.to;
+                    el.querySelector('strong').textContent = rupiah(o.total);
+                    el.querySelector('small').textContent =
+                        `${o.km.toFixed(1)} km, ${Math.round(o.menit)} menit`;
+                    const acts = el.querySelector('.h-actions');
+                    if (o.wps?.length >= 2) {
+                        const b = document.createElement('button');
+                        b.textContent = 'Lihat rute';
+                        b.onclick = () => viewOrder(o);
+                        acts.appendChild(b);
+                    }
+                    const del = document.createElement('button');
+                    del.textContent = 'Hapus';
+                    del.style.color = 'var(--red)';
+                    del.onclick = () => {
+                        const a = load(HIST_KEY, []);
+                        a.splice(i, 1);
+                        store(HIST_KEY, a);
+                        renderHist();
+                        renderHistCount();
+                    };
+                    acts.appendChild(del);
+                    list.appendChild(el);
+                });
+            }
+            const closeHist = () => $('history').classList.add('hidden');
+            $('histBtn').onclick = () => {
+                renderHist();
+                $('history').classList.remove('hidden');
+            };
+            $('histClose').onclick = closeHist;
+            $('history').onclick = e => {
+                if (e.target.id === 'history') closeHist();
+            };
+            $('histClear').onclick = function() {
+                if (this.dataset.sure) {
+                    store(HIST_KEY, []);
+                    renderHist();
+                    renderHistCount();
+                } else {
+                    this.dataset.sure = '1';
+                    this.textContent = 'Yakin hapus semua?';
+                    setTimeout(() => {
+                        delete this.dataset.sure;
+                        this.textContent = 'Hapus semua';
+                    }, 3000);
+                    return;
+                }
+                delete this.dataset.sure;
+                this.textContent = 'Hapus semua';
+            };
+
+            // Pulihkan order terakhir setelah refresh
+            (function restore() {
+                renderHistCount();
+                const st = load(STATE_KEY, null);
+                if (!st) return;
+                restoring = true;
+                $('startLoc').value = st.start ?? '';
+                $('endLoc').value = st.end ?? '';
+                picked.startLoc = toLL(st.picked?.startLoc);
+                picked.endLoc = toLL(st.picked?.endLoc);
+                if (st.mode === 'gps') switchMode(true);
+                if (st.trip) {
+                    trip = {
+                        pick: toLL(st.trip.pick),
+                        pickAt: new Date(st.trip.pickAt),
+                        dropAt: st.trip.dropAt ? new Date(st.trip.dropAt) : null,
+                        last: toLL(st.trip.last),
+                        gpsKm: st.trip.gpsKm || 0
+                    };
+                    $('pickVal').textContent = 'Dijemput ' + jam(trip.pickAt);
+                    $('pickVal').classList.remove('wait');
+                    $('pickBtn').classList.add('hidden');
+                    if (trip.dropAt) {
+                        $('dropVal').textContent = 'Sampai ' + jam(trip.dropAt);
+                        $('dropVal').classList.remove('wait');
+                        $('resetBtn').classList.remove('hidden');
+                    } else {
+                        $('dropBtn').classList.remove('hidden');
+                        trip.pickMarker = L.marker(trip.pick, {
+                            icon: pin('#0B8A5A')
+                        }).addTo(map);
+                        map.setView(trip.pick, 15);
+                    }
+                }
+                setEditable(st.editable !== false);
+                restoring = false;
+                if (st.wps?.length >= 2) {
+                    fitNext = true;
+                    control.setWaypoints(st.wps.map(toLL));
+                }
+                updatePeek();
+            })();
         });
     </script>
 </body>
